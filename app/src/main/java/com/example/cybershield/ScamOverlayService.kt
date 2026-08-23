@@ -3,13 +3,15 @@ package com.example.cybershield
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
+import android.graphics.PixelFormat
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class ScamOverlayService : Service() {
@@ -17,20 +19,48 @@ class ScamOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: LinearLayout? = null
 
+
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int
     ): Int {
 
-        val message =
-            intent?.getStringExtra("detected_message") ?: ""
+        // -----------------------------------------
+        // Make sure overlay permission exists
+        // -----------------------------------------
 
-        val riskScore =
+        if (
+            !Settings.canDrawOverlays(this)
+        ) {
+
+            stopSelf()
+
+            return START_NOT_STICKY
+        }
+
+
+        // -----------------------------------------
+        // Remove previous popup
+        // -----------------------------------------
+
+        removeOverlay()
+
+
+        // -----------------------------------------
+        // Read information
+        // -----------------------------------------
+
+        val message =
+            intent?.getStringExtra(
+                "detected_message"
+            ) ?: ""
+
+        val score =
             intent?.getIntExtra(
                 "risk_score",
                 0
-            )?.coerceIn(0, 100) ?: 0
+            ) ?: 0
 
         val riskLevel =
             intent?.getStringExtra(
@@ -42,239 +72,204 @@ class ScamOverlayService : Service() {
                 "risk_reasons"
             ) ?: emptyArray()
 
-        showOverlay(
-            message = message,
-            riskScore = riskScore,
-            riskLevel = riskLevel,
-            reasons = reasons
-        )
-
-        return START_NOT_STICKY
-    }
-
-    private fun showOverlay(
-        message: String,
-        riskScore: Int,
-        riskLevel: String,
-        reasons: Array<String>
-    ) {
-
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
-        }
-
-        // Remove an existing popup first.
-        removeOverlay()
-
-        val preferences =
-            getSharedPreferences(
-                "CyberShieldPreferences",
-                MODE_PRIVATE
-            )
-
-        val language =
-            preferences.getString(
-                "language",
-                "English"
-            ) ?: "English"
 
         // -----------------------------------------
-        // Main popup
+        // Create popup
         // -----------------------------------------
 
-        val container =
-            LinearLayout(this)
+        val root =
+            LinearLayout(this).apply {
 
-        container.orientation =
-            LinearLayout.VERTICAL
+                orientation =
+                    LinearLayout.VERTICAL
 
-        container.setPadding(
-            45,
-            35,
-            45,
-            35
-        )
+                setPadding(
+                    35,
+                    30,
+                    35,
+                    30
+                )
 
-        val background =
-            GradientDrawable()
+                setBackgroundColor(
+                    Color.WHITE
+                )
 
-        background.setColor(
-            Color.WHITE
-        )
+                elevation = 20f
+            }
 
-        background.cornerRadius =
-            40f
-
-        container.background =
-            background
 
         // -----------------------------------------
-        // App name
+        // Title
         // -----------------------------------------
 
-        val appName =
-            TextView(this)
+        val title =
+            TextView(this).apply {
 
-        appName.text =
-            "🛡️ " +
-                    LanguageHelper.appName(
-                        language
-                    )
+                text =
+                    if (
+                        riskLevel == "RED"
+                    ) {
 
-        appName.textSize =
-            23f
+                        "🔴 NammaSafe Warning"
 
-        appName.setTextColor(
-            Color.BLACK
-        )
+                    } else {
 
-        appName.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
+                        "🟡 NammaSafe Alert"
+                    }
 
-        appName.gravity =
-            Gravity.CENTER
+                textSize = 22f
 
-        container.addView(
-            appName
-        )
+                setTypeface(
+                    null,
+                    Typeface.BOLD
+                )
+
+                setTextColor(
+                    Color.BLACK
+                )
+
+                gravity =
+                    Gravity.CENTER
+
+                setPadding(
+                    0,
+                    0,
+                    0,
+                    15
+                )
+            }
+
+        root.addView(title)
+
+
+        // -----------------------------------------
+        // Risk
+        // -----------------------------------------
+
+        val risk =
+            TextView(this).apply {
+
+                text =
+                    "Risk Score: $score/100"
+
+                textSize = 18f
+
+                setTypeface(
+                    null,
+                    Typeface.BOLD
+                )
+
+                setTextColor(
+                    if (
+                        riskLevel == "RED"
+                    ) {
+                        Color.RED
+                    } else {
+                        Color.rgb(
+                            200,
+                            130,
+                            0
+                        )
+                    }
+                )
+
+                gravity =
+                    Gravity.CENTER
+
+                setPadding(
+                    0,
+                    0,
+                    0,
+                    15
+                )
+            }
+
+        root.addView(risk)
+
 
         // -----------------------------------------
         // Warning
         // -----------------------------------------
 
         val warning =
-            TextView(this)
+            TextView(this).apply {
 
-        warning.text =
-            if (language == "Tamil") {
+                text =
+                    if (
+                        riskLevel == "RED"
+                    ) {
 
-                if (riskLevel == "RED") {
-                    "🔴 மோசடி எச்சரிக்கை"
-                } else {
-                    "🟡 சந்தேக எச்சரிக்கை"
-                }
+                        "Possible scam message detected!"
 
-            } else {
+                    } else {
 
-                if (riskLevel == "RED") {
-                    "🔴 SCAM WARNING"
-                } else {
-                    "🟡 SUSPICIOUS MESSAGE"
-                }
-            }
+                        "Suspicious message detected!"
+                    }
 
-        warning.textSize =
-            22f
+                textSize = 17f
 
-        warning.setTextColor(
-            Color.BLACK
-        )
-
-        warning.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
-
-        warning.gravity =
-            Gravity.CENTER
-
-        warning.setPadding(
-            0,
-            25,
-            0,
-            15
-        )
-
-        container.addView(
-            warning
-        )
-
-        // -----------------------------------------
-        // Risk score
-        // -----------------------------------------
-
-        val score =
-            TextView(this)
-
-        score.text =
-            if (language == "Tamil") {
-
-                "ஆபத்து மதிப்பெண்: $riskScore / 100"
-
-            } else {
-
-                "Risk Score: $riskScore / 100"
-            }
-
-        score.textSize =
-            21f
-
-        score.setTextColor(
-            Color.BLACK
-        )
-
-        score.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
-
-        score.gravity =
-            Gravity.CENTER
-
-        container.addView(
-            score
-        )
-
-        // -----------------------------------------
-        // Explanation
-        // -----------------------------------------
-
-        val explanation =
-            TextView(this)
-
-        val level =
-            try {
-
-                RiskLevel.valueOf(
-                    riskLevel
+                setTypeface(
+                    null,
+                    Typeface.BOLD
                 )
 
-            } catch (
-                exception: Exception
-            ) {
+                setTextColor(
+                    Color.BLACK
+                )
 
-                RiskLevel.YELLOW
+                setPadding(
+                    0,
+                    0,
+                    0,
+                    12
+                )
             }
 
-        explanation.text =
-            LanguageHelper.explanation(
-                level,
-                language
+        root.addView(warning)
+
+
+        // -----------------------------------------
+        // Message
+        // -----------------------------------------
+
+        val messageText =
+            TextView(this).apply {
+
+                text =
+                    message
+
+                textSize = 15f
+
+                setTextColor(
+                    Color.DKGRAY
+                )
+
+                setPadding(
+                    0,
+                    0,
+                    0,
+                    15
+                )
+            }
+
+
+        val messageScroll =
+            ScrollView(this).apply {
+
+                addView(
+                    messageText
+                )
+            }
+
+
+        root.addView(
+            messageScroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                250
             )
-
-        explanation.textSize =
-            16f
-
-        explanation.setTextColor(
-            Color.DKGRAY
         )
 
-        explanation.gravity =
-            Gravity.CENTER
-
-        explanation.setPadding(
-            0,
-            15,
-            0,
-            15
-        )
-
-        container.addView(
-            explanation
-        )
 
         // -----------------------------------------
         // Reasons
@@ -282,152 +277,98 @@ class ScamOverlayService : Service() {
 
         if (reasons.isNotEmpty()) {
 
-            val reasonsTitle =
-                TextView(this)
+            val reasonTitle =
+                TextView(this).apply {
 
-            reasonsTitle.text =
-                if (language == "Tamil") {
+                    text =
+                        "Why it was flagged:"
 
-                    "காரணங்கள்:"
+                    textSize = 16f
 
-                } else {
-
-                    "Why?"
-
-                }
-
-            reasonsTitle.textSize =
-                18f
-
-            reasonsTitle.setTypeface(
-                null,
-                android.graphics.Typeface.BOLD
-            )
-
-            container.addView(
-                reasonsTitle
-            )
-
-            reasons
-                .take(3)
-                .forEach { reason ->
-
-                    val reasonText =
-                        TextView(this)
-
-                    reasonText.text =
-                        "• " +
-                                LanguageHelper.reason(
-                                    reason,
-                                    language
-                                )
-
-                    reasonText.textSize =
-                        15f
-
-                    reasonText.setTextColor(
-                        Color.DKGRAY
+                    setTypeface(
+                        null,
+                        Typeface.BOLD
                     )
 
-                    reasonText.setPadding(
+                    setTextColor(
+                        Color.BLACK
+                    )
+
+                    setPadding(
                         0,
-                        5,
+                        10,
                         0,
                         5
                     )
-
-                    container.addView(
-                        reasonText
-                    )
                 }
-        }
 
-        // -----------------------------------------
-        // View details
-        // -----------------------------------------
+            root.addView(
+                reasonTitle
+            )
 
-        val viewDetails =
-            Button(this)
 
-        viewDetails.text =
-            if (language == "Tamil") {
+            for (reason in reasons) {
 
-                "முழு விவரங்களை பார்க்கவும்"
+                val reasonText =
+                    TextView(this).apply {
 
-            } else {
+                        text =
+                            "• $reason"
 
-                "VIEW DETAILS"
-            }
+                        textSize = 14f
 
-        viewDetails.setOnClickListener {
+                        setTextColor(
+                            Color.DKGRAY
+                        )
 
-            val intent =
-                Intent(
-                    this,
-                    MainActivity::class.java
+                        setPadding(
+                            0,
+                            3,
+                            0,
+                            3
+                        )
+                    }
+
+                root.addView(
+                    reasonText
                 )
-
-            intent.flags =
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
-
-            intent.putExtra(
-                "detected_message",
-                message
-            )
-
-            intent.putExtra(
-                "risk_score",
-                riskScore
-            )
-
-            intent.putExtra(
-                "risk_level",
-                riskLevel
-            )
-
-            intent.putExtra(
-                "risk_reasons",
-                reasons
-            )
-
-            startActivity(intent)
-
-            stopSelf()
+            }
         }
 
-        container.addView(
-            viewDetails
-        )
 
         // -----------------------------------------
-        // Dismiss
+        // Close button
         // -----------------------------------------
 
-        val dismiss =
-            Button(this)
+        val closeButton =
+            Button(this).apply {
 
-        dismiss.text =
-            if (language == "Tamil") {
+                text =
+                    "Close"
 
-                "மூடவும்"
+                setOnClickListener {
 
-            } else {
+                    removeOverlay()
 
-                "DISMISS"
+                    stopSelf()
+                }
             }
 
-        dismiss.setOnClickListener {
 
-            stopSelf()
-        }
+        root.addView(
+            closeButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
 
-        container.addView(
-            dismiss
+                topMargin = 15
+            }
         )
 
+
         // -----------------------------------------
-        // Window Manager
+        // Window manager
         // -----------------------------------------
 
         windowManager =
@@ -435,49 +376,84 @@ class ScamOverlayService : Service() {
                 WINDOW_SERVICE
             ) as WindowManager
 
-        overlayView =
-            container
 
-        val params =
+        val layoutParams =
             WindowManager.LayoutParams(
-
                 WindowManager.LayoutParams.MATCH_PARENT,
-
                 WindowManager.LayoutParams.WRAP_CONTENT,
 
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                if (
+                    android.os.Build.VERSION.SDK_INT >=
+                    android.os.Build.VERSION_CODES.O
+                ) {
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                } else {
+                    WindowManager.LayoutParams.TYPE_PHONE
+                },
 
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
 
-                android.graphics.PixelFormat.TRANSLUCENT
+                PixelFormat.TRANSLUCENT
             )
 
-        params.gravity =
+
+        layoutParams.gravity =
             Gravity.CENTER
 
-        params.x = 0
-        params.y = 0
+        layoutParams.x = 0
+        layoutParams.y = 0
 
-        windowManager?.addView(
-            container,
-            params
-        )
+
+        overlayView = root
+
+
+        // -----------------------------------------
+        // Show popup
+        // -----------------------------------------
+
+        try {
+
+            windowManager?.addView(
+                root,
+                layoutParams
+            )
+
+        } catch (
+            _: Exception
+        ) {
+
+            stopSelf()
+        }
+
+
+        return START_NOT_STICKY
     }
+
+
+    // =================================================
+    // REMOVE POPUP
+    // =================================================
 
     private fun removeOverlay() {
 
-        overlayView?.let {
+        try {
 
-            try {
+            overlayView?.let {
 
-                windowManager?.removeView(it)
-
-            } catch (_: Exception) {
+                windowManager?.removeView(
+                    it
+                )
             }
+
+        } catch (
+            _: Exception
+        ) {
         }
 
         overlayView = null
     }
+
 
     override fun onDestroy() {
 
@@ -485,6 +461,7 @@ class ScamOverlayService : Service() {
 
         super.onDestroy()
     }
+
 
     override fun onBind(
         intent: Intent?

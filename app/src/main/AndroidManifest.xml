@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <manifest
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -7,11 +8,11 @@
     <uses-permission
         android:name="android.permission.RECEIVE_SMS" />
 
-    <!-- Show scam notifications -->
+    <!-- Notifications -->
     <uses-permission
         android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Display NammaSafe floating popup over other apps -->
+    <!-- Floating popup -->
     <uses-permission
         android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -25,8 +26,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CyberShield">
 
-
-        <!-- Main NammaSafe screen -->
+        <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -47,7 +47,7 @@
         </activity>
 
 
-        <!-- Old popup activity -->
+        <!-- Scam popup Activity -->
         <activity
             android:name=".ScamPopupActivity"
             android:exported="false"
@@ -60,7 +60,7 @@
             android:exported="false" />
 
 
-        <!-- Background SMS receiver -->
+        <!-- SMS receiver -->
         <receiver
             android:name=".SmsReceiver"
             android:exported="true">
@@ -74,6 +74,20 @@
 
         </receiver>
 
+
+        <!-- Device unlock receiver -->
+        <receiver
+            android:name=".DeviceUnlockReceiver"
+            android:exported="false">
+
+            <intent-filter>
+
+                <action
+                    android:name="android.intent.action.USER_PRESENT" />
+
+            </intent-filter>
+
+        </receiver>
 
     </application>
 

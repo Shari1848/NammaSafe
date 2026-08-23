@@ -1,410 +1,324 @@
 package com.example.cybershield
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
+import android.app.Activity
 import android.os.Bundle
-import android.provider.Settings
+import android.graphics.Color
+import android.graphics.Typeface
 import android.view.Gravity
-import android.view.WindowManager
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.ComponentActivity
-import androidx.core.content.ContextCompat
 
-class ScamPopupActivity : ComponentActivity() {
+class ScamPopupActivity : Activity() {
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(
+        savedInstanceState: Bundle?
+    ) {
         super.onCreate(savedInstanceState)
 
-        // --------------------------------------------------
-        // GET INFORMATION FROM SMS RECEIVER
-        // --------------------------------------------------
+        // -----------------------------------------
+        // Read information sent to this Activity
+        // -----------------------------------------
 
         val message =
-            intent.getStringExtra("detected_message") ?: ""
+            intent.getStringExtra(
+                "detected_message"
+            ) ?: ""
 
-        val riskScore =
-            intent.getIntExtra("risk_score", 0)
-                .coerceIn(0, 100)
+        val score =
+            intent.getIntExtra(
+                "risk_score",
+                0
+            ).coerceIn(0, 100)
 
         val riskLevel =
-            intent.getStringExtra("risk_level")
-                ?: "YELLOW"
+            intent.getStringExtra(
+                "risk_level"
+            ) ?: "YELLOW"
 
         val reasons =
-            intent.getStringArrayExtra("risk_reasons")
-                ?: emptyArray()
+            intent.getStringArrayExtra(
+                "risk_reasons"
+            ) ?: emptyArray()
 
 
-        // --------------------------------------------------
-        // GET SAVED LANGUAGE
-        // --------------------------------------------------
+        // -----------------------------------------
+        // Main container
+        // -----------------------------------------
 
-        val preferences =
-            getSharedPreferences(
-                "CyberShieldPreferences",
-                Context.MODE_PRIVATE
-            )
+        val root =
+            LinearLayout(this).apply {
 
-        val language =
-            preferences.getString(
-                "language",
-                "English"
-            ) ?: "English"
+                orientation =
+                    LinearLayout.VERTICAL
 
+                gravity =
+                    Gravity.CENTER
 
-        // --------------------------------------------------
-        // IF OVERLAY PERMISSION IS NOT AVAILABLE
-        // --------------------------------------------------
+                setPadding(
+                    40,
+                    40,
+                    40,
+                    40
+                )
 
-        if (
-            !Settings.canDrawOverlays(this)
-        ) {
-
-            finish()
-            return
-        }
+                setBackgroundColor(
+                    Color.WHITE
+                )
+            }
 
 
-        // --------------------------------------------------
-        // CREATE MAIN POPUP CONTAINER
-        // --------------------------------------------------
-
-        val container =
-            LinearLayout(this)
-
-        container.orientation =
-            LinearLayout.VERTICAL
-
-        container.setPadding(
-            35,
-            30,
-            35,
-            30
-        )
-
-
-        // --------------------------------------------------
-        // POPUP BACKGROUND
-        // --------------------------------------------------
-
-        val background =
-            GradientDrawable()
-
-        background.cornerRadius =
-            35f
-
-        background.setColor(
-            Color.WHITE
-        )
-
-        container.background =
-            background
-
-
-        // --------------------------------------------------
-        // APP NAME
-        // --------------------------------------------------
+        // -----------------------------------------
+        // Title
+        // -----------------------------------------
 
         val title =
-            TextView(this)
+            TextView(this).apply {
 
-        title.text =
-            "🛡️ " +
-                    LanguageHelper.appName(
-                        language
+                text =
+                    if (
+                        riskLevel == "RED"
+                    ) {
+                        "🔴 NammaSafe Warning"
+                    } else {
+                        "🟡 NammaSafe Alert"
+                    }
+
+                textSize = 24f
+
+                setTypeface(
+                    null,
+                    Typeface.BOLD
+                )
+
+                gravity =
+                    Gravity.CENTER
+
+                setTextColor(
+                    Color.BLACK
+                )
+            }
+
+        root.addView(
+            title,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+
+        // -----------------------------------------
+        // Risk score
+        // -----------------------------------------
+
+        val riskText =
+            TextView(this).apply {
+
+                text =
+                    "Risk Score: $score/100"
+
+                textSize = 19f
+
+                setTypeface(
+                    null,
+                    Typeface.BOLD
+                )
+
+                gravity =
+                    Gravity.CENTER
+
+                setTextColor(
+                    Color.DKGRAY
+                )
+
+                setPadding(
+                    0,
+                    20,
+                    0,
+                    20
+                )
+            }
+
+        root.addView(
+            riskText
+        )
+
+
+        // -----------------------------------------
+        // Message heading
+        // -----------------------------------------
+
+        val messageHeading =
+            TextView(this).apply {
+
+                text =
+                    "Suspicious Message"
+
+                textSize = 18f
+
+                setTypeface(
+                    null,
+                    Typeface.BOLD
+                )
+
+                setTextColor(
+                    Color.BLACK
+                )
+            }
+
+        root.addView(
+            messageHeading
+        )
+
+
+        // -----------------------------------------
+        // SMS content
+        // -----------------------------------------
+
+        val messageText =
+            TextView(this).apply {
+
+                text =
+                    if (message.isBlank()) {
+                        "No message content available."
+                    } else {
+                        message
+                    }
+
+                textSize = 16f
+
+                setTextColor(
+                    Color.DKGRAY
+                )
+
+                setPadding(
+                    0,
+                    12,
+                    0,
+                    20
+                )
+            }
+
+        val messageScroll =
+            ScrollView(this).apply {
+
+                addView(
+                    messageText
+                )
+            }
+
+        root.addView(
+            messageScroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+
+
+        // -----------------------------------------
+        // Detection reasons
+        // -----------------------------------------
+
+        if (reasons.isNotEmpty()) {
+
+            val reasonHeading =
+                TextView(this).apply {
+
+                    text =
+                        "Why this message was flagged:"
+
+                    textSize = 17f
+
+                    setTypeface(
+                        null,
+                        Typeface.BOLD
                     )
 
-        title.textSize =
-            23f
+                    setTextColor(
+                        Color.BLACK
+                    )
 
-        title.setTextColor(
-            Color.BLACK
-        )
-
-        title.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
-
-        title.gravity =
-            Gravity.CENTER
-
-        container.addView(
-            title
-        )
-
-
-        // --------------------------------------------------
-        // WARNING TITLE
-        // --------------------------------------------------
-
-        val warningTitle =
-            TextView(this)
-
-        warningTitle.text =
-            if (language == "Tamil") {
-
-                if (riskLevel == "RED") {
-                    "🔴 மோசடி எச்சரிக்கை"
-                } else {
-                    "🟡 சந்தேக எச்சரிக்கை"
+                    setPadding(
+                        0,
+                        10,
+                        0,
+                        8
+                    )
                 }
 
-            } else {
+            root.addView(
+                reasonHeading
+            )
 
-                if (riskLevel == "RED") {
-                    "🔴 SCAM WARNING"
-                } else {
-                    "🟡 SUSPICIOUS MESSAGE"
+
+            for (reason in reasons) {
+
+                val reasonText =
+                    TextView(this).apply {
+
+                        text =
+                            "• $reason"
+
+                        textSize = 15f
+
+                        setTextColor(
+                            Color.DKGRAY
+                        )
+
+                        setPadding(
+                            0,
+                            4,
+                            0,
+                            4
+                        )
+                    }
+
+                root.addView(
+                    reasonText
+                )
+            }
+        }
+
+
+        // -----------------------------------------
+        // Close button
+        // -----------------------------------------
+
+        val closeButton =
+            Button(this).apply {
+
+                text =
+                    "Close"
+
+                setOnClickListener {
+
+                    finish()
                 }
             }
 
-        warningTitle.textSize =
-            21f
+        root.addView(
+            closeButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
 
-        warningTitle.setTextColor(
-            Color.BLACK
-        )
-
-        warningTitle.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
-
-        warningTitle.gravity =
-            Gravity.CENTER
-
-        warningTitle.setPadding(
-            0,
-            20,
-            0,
-            10
-        )
-
-        container.addView(
-            warningTitle
-        )
-
-
-        // --------------------------------------------------
-        // RISK SCORE
-        // --------------------------------------------------
-
-        val scoreText =
-            TextView(this)
-
-        scoreText.text =
-            if (language == "Tamil") {
-
-                "ஆபத்து மதிப்பெண்: $riskScore / 100"
-
-            } else {
-
-                "Risk Score: $riskScore / 100"
+                topMargin = 20
             }
-
-        scoreText.textSize =
-            20f
-
-        scoreText.setTextColor(
-            Color.BLACK
-        )
-
-        scoreText.setTypeface(
-            null,
-            android.graphics.Typeface.BOLD
-        )
-
-        scoreText.gravity =
-            Gravity.CENTER
-
-        container.addView(
-            scoreText
         )
 
 
-        // --------------------------------------------------
-        // SHORT EXPLANATION
-        // --------------------------------------------------
-
-        val explanation =
-            TextView(this)
-
-        val level =
-            try {
-
-                RiskLevel.valueOf(
-                    riskLevel
-                )
-
-            } catch (
-                exception: Exception
-            ) {
-
-                RiskLevel.YELLOW
-            }
-
-        explanation.text =
-            LanguageHelper.explanation(
-                level,
-                language
-            )
-
-        explanation.textSize =
-            16f
-
-        explanation.setTextColor(
-            Color.DKGRAY
-        )
-
-        explanation.gravity =
-            Gravity.CENTER
-
-        explanation.setPadding(
-            0,
-            15,
-            0,
-            15
-        )
-
-        container.addView(
-            explanation
-        )
-
-
-        // --------------------------------------------------
-        // VIEW DETAILS BUTTON
-        // --------------------------------------------------
-
-        val viewDetails =
-            Button(this)
-
-        viewDetails.text =
-            if (language == "Tamil") {
-
-                "முழு விவரங்களை பார்க்கவும்"
-
-            } else {
-
-                "VIEW DETAILS"
-            }
-
-        viewDetails.setOnClickListener {
-
-            val mainIntent =
-                Intent(
-                    this,
-                    MainActivity::class.java
-                )
-
-            mainIntent.flags =
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-
-            mainIntent.putExtra(
-                "detected_message",
-                message
-            )
-
-            mainIntent.putExtra(
-                "risk_score",
-                riskScore
-            )
-
-            mainIntent.putExtra(
-                "risk_level",
-                riskLevel
-            )
-
-            mainIntent.putExtra(
-                "risk_reasons",
-                reasons
-            )
-
-            startActivity(
-                mainIntent
-            )
-
-            finish()
-        }
-
-        container.addView(
-            viewDetails
-        )
-
-
-        // --------------------------------------------------
-        // DISMISS BUTTON
-        // --------------------------------------------------
-
-        val dismissButton =
-            Button(this)
-
-        dismissButton.text =
-            if (language == "Tamil") {
-
-                "மூடவும்"
-
-            } else {
-
-                "DISMISS"
-            }
-
-        dismissButton.setOnClickListener {
-
-            finish()
-        }
-
-        container.addView(
-            dismissButton
-        )
-
-
-        // --------------------------------------------------
-        // SET ACTIVITY CONTENT
-        // --------------------------------------------------
+        // -----------------------------------------
+        // Display
+        // -----------------------------------------
 
         setContentView(
-            container
-        )
-
-
-        // --------------------------------------------------
-        // WINDOW SETTINGS
-        // --------------------------------------------------
-
-        val window =
-            window
-
-        window.setBackgroundDrawableResource(
-            android.R.color.transparent
-        )
-
-        val params =
-            window.attributes
-
-        params.width =
-            WindowManager.LayoutParams.MATCH_PARENT
-
-        params.height =
-            WindowManager.LayoutParams.WRAP_CONTENT
-
-        params.gravity =
-            Gravity.CENTER
-
-        params.dimAmount =
-            0.35f
-
-        window.attributes =
-            params
-
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            root
         )
     }
 }

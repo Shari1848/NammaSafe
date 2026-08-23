@@ -1,18 +1,12 @@
 package com.example.cybershield
 
-import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,542 +15,503 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.util.Locale
-
+import com.example.cybershield.ui.theme.CyberShieldTheme
 
 class MainActivity : ComponentActivity() {
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(
+        savedInstanceState: Bundle?
+    ) {
         super.onCreate(savedInstanceState)
 
-        // --------------------------------------------------
+        enableEdgeToEdge()
+
+        // -----------------------------------------
         // CREATE NOTIFICATION CHANNEL
-        // --------------------------------------------------
+        // -----------------------------------------
 
-        NotificationHelper.createNotificationChannel(this)
+        NotificationHelper.createNotificationChannel(
+            this
+        )
 
+        // -----------------------------------------
+        // OPEN APP
+        // -----------------------------------------
 
-        // --------------------------------------------------
-        // REQUEST NOTIFICATION PERMISSION
-        // --------------------------------------------------
+        setContent {
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            CyberShieldTheme {
 
-            if (
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ),
-                    200
-                )
+                CyberShieldApp()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        // Overlay permission is checked directly
+        // from the UI whenever needed.
+    }
 
 
-        // --------------------------------------------------
-        // REQUEST SMS PERMISSION
-        // --------------------------------------------------
+    // ==================================================
+    // OVERLAY PERMISSION
+    // ==================================================
+
+    private fun openOverlayPermission() {
 
         if (
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.RECEIVE_SMS
-            ) != PackageManager.PERMISSION_GRANTED
+            Settings.canDrawOverlays(this)
         ) {
-
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(
-                    Manifest.permission.RECEIVE_SMS
-                ),
-                201
-            )
+            return
         }
 
+        try {
 
-        // --------------------------------------------------
-        // CHECK OVERLAY PERMISSION
-        // --------------------------------------------------
+            val intent =
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse(
+                        "package:$packageName"
+                    )
+                )
 
-        if (!Settings.canDrawOverlays(this)) {
+            startActivity(intent)
+
+        } catch (
+            exception: Exception
+        ) {
 
             try {
 
-                val overlayIntent =
+                val intent =
                     Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION
                     )
 
-                startActivity(overlayIntent)
+                startActivity(intent)
 
-            } catch (exception: Exception) {
-
-                try {
-
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                        )
-                    )
-
-                } catch (_: Exception) {
-                }
-            }
-        }
-
-
-        // --------------------------------------------------
-        // CHECK FULL-SCREEN INTENT PERMISSION
-        // Android 14+
-        // --------------------------------------------------
-
-        if (Build.VERSION.SDK_INT >= 34) {
-
-            val notificationManager =
-                getSystemService(
-                    android.app.NotificationManager::class.java
-                )
-
-            if (
-                notificationManager != null &&
-                !notificationManager.canUseFullScreenIntent()
+            } catch (
+                _: Exception
             ) {
-
-                try {
-
-                    val fullScreenIntent =
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse(
-                                "package:$packageName"
-                            )
-                        )
-
-                    startActivity(
-                        fullScreenIntent
-                    )
-
-                } catch (exception: Exception) {
-
-                    // Some devices may not provide
-                    // this settings screen.
-                }
-            }
-        }
-
-
-        // --------------------------------------------------
-        // START UI
-        // --------------------------------------------------
-
-        setContent {
-
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
-
-                CyberShieldApp(
-                    notificationIntent = intent
-                )
             }
         }
     }
 
 
-    override fun onNewIntent(intent: Intent) {
+    // ==================================================
+    // MAIN APP
+    // ==================================================
 
-        super.onNewIntent(intent)
+    @Composable
+    private fun CyberShieldApp() {
 
-        setIntent(intent)
+        val preferences =
+            remember {
 
-        setContent {
-
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
-
-                CyberShieldApp(
-                    notificationIntent = intent
+                getSharedPreferences(
+                    "CyberShieldPreferences",
+                    MODE_PRIVATE
                 )
             }
-        }
-    }
-}
 
+        // -----------------------------------------
+        // LOAD SAVED LANGUAGE
+        // -----------------------------------------
 
-// ==========================================================
-// MAIN APP
-// ==========================================================
+        var selectedLanguage by remember {
 
-@Composable
-fun CyberShieldApp(
-    notificationIntent: Intent?
-) {
-
-    val context =
-        LocalContext.current
-
-
-    // --------------------------------------------------
-    // SHARED PREFERENCES
-    // --------------------------------------------------
-
-    val preferences =
-        remember {
-
-            context.getSharedPreferences(
-                "CyberShieldPreferences",
-                Context.MODE_PRIVATE
+            mutableStateOf(
+                preferences.getString(
+                    "language",
+                    ""
+                ) ?: ""
             )
         }
 
 
-    // --------------------------------------------------
-    // LOAD SAVED LANGUAGE
-    // --------------------------------------------------
+        // -----------------------------------------
+        // DETECTED MESSAGE
+        // -----------------------------------------
 
-    var selectedLanguage by remember {
-
-        mutableStateOf(
-
-            preferences.getString(
-                "language",
-                "English"
-            ) ?: "English"
-        )
-    }
-
-
-    // --------------------------------------------------
-    // SAVE LANGUAGE
-    // --------------------------------------------------
-
-    fun saveLanguage(
-        language: String
-    ) {
-
-        selectedLanguage = language
-
-        preferences
-            .edit()
-            .putString(
-                "language",
-                language
-            )
-            .apply()
-    }
-
-
-    // --------------------------------------------------
-    // TEXT TO SPEECH
-    // --------------------------------------------------
-
-    var ttsReady by remember {
-
-        mutableStateOf(false)
-    }
-
-
-    val textToSpeech =
-        remember {
-
-            TextToSpeech(
-                context
-            ) { status ->
-
-                if (
-                    status ==
-                    TextToSpeech.SUCCESS
-                ) {
-
-                    ttsReady = true
-                }
-            }
-        }
-
-
-    DisposableEffect(textToSpeech) {
-
-        textToSpeech.setSpeechRate(
-            0.9f
-        )
-
-        onDispose {
-
-            textToSpeech.stop()
-
-            textToSpeech.shutdown()
-        }
-    }
-
-
-    // --------------------------------------------------
-    // MESSAGE
-    // --------------------------------------------------
-
-    var message by remember {
-
-        mutableStateOf("")
-    }
-
-
-    // --------------------------------------------------
-    // SCAN RESULT
-    // --------------------------------------------------
-
-    var scanResult by remember {
-
-        mutableStateOf<ScanResult?>(null)
-    }
-
-
-    // --------------------------------------------------
-    // READ DATA FROM NOTIFICATION
-    // --------------------------------------------------
-
-    val detectedMessage =
-        notificationIntent
-            ?.getStringExtra(
+        val detectedMessage =
+            intent?.getStringExtra(
                 "detected_message"
             )
 
 
-    val detectedScore =
-        notificationIntent
-            ?.getIntExtra(
-                "risk_score",
-                -1
-            )
+        val riskScore =
+            (
+                    intent?.getIntExtra(
+                        "risk_score",
+                        0
+                    ) ?: 0
+                    ).coerceIn(
+                    0,
+                    100
+                )
 
 
-    val detectedLevel =
-        notificationIntent
-            ?.getStringExtra(
+        val riskLevelName =
+            intent?.getStringExtra(
                 "risk_level"
             )
 
 
-    val detectedReasons =
-        notificationIntent
-            ?.getStringArrayExtra(
+        val reasons =
+            intent?.getStringArrayExtra(
                 "risk_reasons"
+            ) ?: emptyArray()
+
+
+        // -----------------------------------------
+        // FIRST TIME OPENING
+        // -----------------------------------------
+
+        if (
+            selectedLanguage.isBlank()
+        ) {
+
+            LanguageSelectionScreen(
+
+                onLanguageSelected = {
+
+                    selectedLanguage = it
+
+                    preferences
+                        .edit()
+                        .putString(
+                            "language",
+                            it
+                        )
+                        .apply()
+                }
             )
 
-
-    // --------------------------------------------------
-    // RESTORE DETECTED MESSAGE
-    // --------------------------------------------------
-
-    if (
-        detectedMessage != null &&
-        detectedScore != null &&
-        detectedScore >= 0 &&
-        detectedLevel != null &&
-        detectedReasons != null &&
-        scanResult == null
-    ) {
-
-        message =
-            detectedMessage
-
-
-        val level =
-
-            try {
-
-                RiskLevel.valueOf(
-                    detectedLevel
-                )
-
-            } catch (
-                exception: Exception
-            ) {
-
-                RiskLevel.YELLOW
-            }
-
-
-        scanResult =
-            ScanResult(
-
-                riskLevel = level,
-
-                score =
-                    detectedScore.coerceIn(
-                        0,
-                        100
-                    ),
-
-                reasons =
-                    detectedReasons.toList()
-            )
-    }
-
-
-    // --------------------------------------------------
-    // DETECTOR
-    // --------------------------------------------------
-
-    val detector =
-        remember {
-
-            ScamDetector()
+            return
         }
 
 
+        // -----------------------------------------
+        // MAIN SCREEN
+        // -----------------------------------------
+
+        MainScreen(
+
+            language =
+                selectedLanguage,
+
+            detectedMessage =
+                detectedMessage,
+
+            riskScore =
+                riskScore,
+
+            riskLevelName =
+                riskLevelName,
+
+            reasons =
+                reasons,
+
+            // NEW:
+            // Change language directly on the
+            // same page.
+            onLanguageSelected = {
+
+                selectedLanguage = it
+
+                preferences
+                    .edit()
+                    .putString(
+                        "language",
+                        it
+                    )
+                    .apply()
+            },
+
+            onEnablePopup = {
+
+                openOverlayPermission()
+            }
+        )
+    }
+
+
     // ==================================================
-    // UI
+    // FIRST-TIME LANGUAGE SELECTION
     // ==================================================
 
-    Column(
-
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(
-                    rememberScrollState()
-                )
-                .padding(20.dp),
-
-        horizontalAlignment =
-            Alignment.CenterHorizontally
+    @Composable
+    private fun LanguageSelectionScreen(
+        onLanguageSelected: (String) -> Unit
     ) {
 
-
-        Spacer(
+        Column(
             modifier =
-                Modifier.height(20.dp)
-        )
+                Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
 
+            verticalArrangement =
+                Arrangement.Center,
 
-        // --------------------------------------------------
-        // ICON
-        // --------------------------------------------------
-
-        Text(
-            text = "🛡️",
-            fontSize = 55.sp
-        )
-
-
-        // --------------------------------------------------
-        // APP NAME
-        // --------------------------------------------------
-
-        Text(
-
-            text =
-                LanguageHelper.appName(
-                    selectedLanguage
-                ),
-
-            fontSize = 32.sp,
-
-            fontWeight =
-                FontWeight.Bold
-        )
-
-
-        Spacer(
-            modifier =
-                Modifier.height(8.dp)
-        )
-
-
-        // --------------------------------------------------
-        // TAGLINE
-        // --------------------------------------------------
-
-        Text(
-
-            text =
-                LanguageHelper.tagline(
-                    selectedLanguage
-                ),
-
-            fontSize = 18.sp,
-
-            textAlign =
-                TextAlign.Center
-        )
-
-
-        Spacer(
-            modifier =
-                Modifier.height(20.dp)
-        )
-
-
-        // --------------------------------------------------
-        // PROTECTION STATUS
-        // --------------------------------------------------
-
-        Card(
-
-            modifier =
-                Modifier.fillMaxWidth(),
-
-            shape =
-                RoundedCornerShape(20.dp),
-
-            elevation =
-                CardDefaults.cardElevation(
-                    defaultElevation = 4.dp
-                )
+            horizontalAlignment =
+                Alignment.CenterHorizontally
         ) {
 
-            Column(
+            Text(
+                text = "🛡️ NammaSafe",
 
+                style =
+                    MaterialTheme
+                        .typography
+                        .headlineMedium,
+
+                fontWeight =
+                    FontWeight.Bold
+            )
+
+            Spacer(
                 modifier =
-                    Modifier.padding(20.dp),
+                    Modifier.height(16.dp)
+            )
 
-                horizontalAlignment =
-                    Alignment.CenterHorizontally
+            Text(
+                text =
+                    "Choose your language",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleMedium
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(24.dp)
+            )
+
+
+            // -----------------------------------------
+            // ENGLISH
+            // -----------------------------------------
+
+            Card(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                onClick = {
+
+                    onLanguageSelected(
+                        "English"
+                    )
+                },
+
+                elevation =
+                    CardDefaults.cardElevation(
+                        defaultElevation = 4.dp
+                    )
             ) {
 
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+
+                    RadioButton(
+                        selected = false,
+
+                        onClick = {
+
+                            onLanguageSelected(
+                                "English"
+                            )
+                        }
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(8.dp)
+                    )
+
+                    Text(
+                        text = "English",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .titleMedium
+                    )
+                }
+            }
+
+
+            Spacer(
+                modifier =
+                    Modifier.height(12.dp)
+            )
+
+
+            // -----------------------------------------
+            // TAMIL
+            // -----------------------------------------
+
+            Card(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                onClick = {
+
+                    onLanguageSelected(
+                        "Tamil"
+                    )
+                },
+
+                elevation =
+                    CardDefaults.cardElevation(
+                        defaultElevation = 4.dp
+                    )
+            ) {
+
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+
+                    RadioButton(
+                        selected = false,
+
+                        onClick = {
+
+                            onLanguageSelected(
+                                "Tamil"
+                            )
+                        }
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(8.dp)
+                    )
+
+                    Text(
+                        text = "தமிழ்",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .titleMedium
+                    )
+                }
+            }
+        }
+    }
+
+
+    // ==================================================
+    // MAIN SCREEN
+    // ==================================================
+
+    @Composable
+    private fun MainScreen(
+        language: String,
+        detectedMessage: String?,
+        riskScore: Int,
+        riskLevelName: String?,
+        reasons: Array<String>,
+
+        // NEW
+        onLanguageSelected: (String) -> Unit,
+
+        onEnablePopup: () -> Unit
+    ) {
+
+        val overlayEnabled =
+            Settings.canDrawOverlays(
+                this@MainActivity
+            )
+
+
+        val riskLevel =
+            try {
+
+                riskLevelName?.let {
+
+                    RiskLevel.valueOf(it)
+                }
+
+            } catch (
+                _: Exception
+            ) {
+
+                null
+            }
+
+
+        Scaffold {
+
+                paddingValues ->
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(
+                            paddingValues
+                        )
+                        .padding(20.dp)
+                        .verticalScroll(
+                            rememberScrollState()
+                        )
+            ) {
+
+                // -----------------------------------------
+                // HEADER
+                // -----------------------------------------
+
                 Text(
-
                     text =
-                        LanguageHelper
-                            .protectionStatus(
-                                selectedLanguage
-                            ),
+                        "🛡️ " +
+                                LanguageHelper.appName(
+                                    language
+                                ),
 
-                    fontSize = 20.sp,
+                    style =
+                        MaterialTheme
+                            .typography
+                            .headlineMedium,
 
                     fontWeight =
                         FontWeight.Bold
@@ -570,609 +525,637 @@ fun CyberShieldApp(
 
 
                 Text(
-
-                    text =
-                        LanguageHelper
-                            .protectionDescription(
-                                selectedLanguage
-                            ),
-
-                    fontSize = 16.sp,
-
-                    textAlign =
-                        TextAlign.Center
-                )
-            }
-        }
-
-
-        Spacer(
-            modifier =
-                Modifier.height(25.dp)
-        )
-
-
-        // --------------------------------------------------
-        // LANGUAGE TITLE
-        // --------------------------------------------------
-
-        Text(
-
-            text =
-                if (
-                    selectedLanguage ==
-                    "Tamil"
-                ) {
-
-                    "🔊 எச்சரிக்கை மொழி"
-
-                } else {
-
-                    "🔊 Warning Language"
-                },
-
-            fontSize = 20.sp,
-
-            fontWeight =
-                FontWeight.Bold
-        )
-
-
-        Spacer(
-            modifier =
-                Modifier.height(10.dp)
-        )
-
-
-        // --------------------------------------------------
-        // LANGUAGE BUTTONS
-        // --------------------------------------------------
-
-        Row(
-
-            modifier =
-                Modifier.fillMaxWidth(),
-
-            horizontalArrangement =
-                Arrangement.spacedBy(10.dp)
-        ) {
-
-
-            if (
-                selectedLanguage ==
-                "English"
-            ) {
-
-                Button(
-
-                    onClick = {
-
-                        saveLanguage(
-                            "English"
-                        )
-                    },
-
-                    modifier =
-                        Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "English"
-                    )
-                }
-
-            } else {
-
-                OutlinedButton(
-
-                    onClick = {
-
-                        saveLanguage(
-                            "English"
-                        )
-                    },
-
-                    modifier =
-                        Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "English"
-                    )
-                }
-            }
-
-
-            if (
-                selectedLanguage ==
-                "Tamil"
-            ) {
-
-                Button(
-
-                    onClick = {
-
-                        saveLanguage(
-                            "Tamil"
-                        )
-                    },
-
-                    modifier =
-                        Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "தமிழ்"
-                    )
-                }
-
-            } else {
-
-                OutlinedButton(
-
-                    onClick = {
-
-                        saveLanguage(
-                            "Tamil"
-                        )
-                    },
-
-                    modifier =
-                        Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "தமிழ்"
-                    )
-                }
-            }
-        }
-
-
-        Spacer(
-            modifier =
-                Modifier.height(25.dp)
-        )
-
-
-        // --------------------------------------------------
-        // MANUAL SCANNER TITLE
-        // --------------------------------------------------
-
-        Text(
-
-            text =
-                if (
-                    selectedLanguage ==
-                    "Tamil"
-                ) {
-
-                    "செய்தியை சரிபார்க்கவும்"
-
-                } else {
-
-                    "Check a Message"
-                },
-
-            fontSize = 24.sp,
-
-            fontWeight =
-                FontWeight.Bold
-        )
-
-
-        Spacer(
-            modifier =
-                Modifier.height(12.dp)
-        )
-
-
-        // --------------------------------------------------
-        // MESSAGE INPUT
-        // --------------------------------------------------
-
-        OutlinedTextField(
-
-            value =
-                message,
-
-            onValueChange = {
-
-                message = it
-            },
-
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(180.dp),
-
-            label = {
-
-                Text(
-
                     text =
                         if (
-                            selectedLanguage ==
-                            "Tamil"
+                            language == "Tamil"
                         ) {
 
-                            "செய்தியை உள்ளிடவும்"
+                            "உங்கள் SMS பாதுகாப்பு இயக்கத்தில் உள்ளது"
 
                         } else {
 
-                            "Enter or paste the message"
-                        }
+                            "Your SMS protection is active"
+                        },
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodyLarge
                 )
-            }
-        )
 
 
-        Spacer(
-            modifier =
-                Modifier.height(20.dp)
-        )
+                Spacer(
+                    modifier =
+                        Modifier.height(24.dp)
+                )
 
 
-        // --------------------------------------------------
-        // ANALYZE BUTTON
-        // --------------------------------------------------
+                // -----------------------------------------
+                // PROTECTION STATUS
+                // -----------------------------------------
 
-        Button(
-
-            onClick = {
-
-                if (
-                    message.isNotBlank()
+                Card(
+                    modifier =
+                        Modifier.fillMaxWidth()
                 ) {
 
-                    val result =
-                        detector.analyzeMessage(
-                            message
+                    Column(
+                        modifier =
+                            Modifier.padding(18.dp)
+                    ) {
+
+                        Text(
+                            text =
+                                if (
+                                    language == "Tamil"
+                                ) {
+
+                                    "பாதுகாப்பு நிலை"
+
+                                } else {
+
+                                    "Protection Status"
+                                },
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .titleMedium,
+
+                            fontWeight =
+                                FontWeight.Bold
                         )
 
 
-                    scanResult =
-                        result
+                        Spacer(
+                            modifier =
+                                Modifier.height(8.dp)
+                        )
 
 
-                    // --------------------------------------
-                    // VOICE WARNING
-                    // --------------------------------------
+                        Text(
+                            text =
+                                if (
+                                    overlayEnabled
+                                ) {
 
-                    if (
-                        ttsReady &&
-                        result.riskLevel !=
-                        RiskLevel.GREEN
-                    ) {
+                                    if (
+                                        language == "Tamil"
+                                    ) {
 
-                        val warning =
-                            LanguageHelper.voiceWarning(
-                                result.riskLevel,
-                                selectedLanguage
-                            )
+                                        "🟢 Popup பாதுகாப்பு இயக்கத்தில் உள்ளது"
+
+                                    } else {
+
+                                        "🟢 Popup protection is enabled"
+                                    }
+
+                                } else {
+
+                                    if (
+                                        language == "Tamil"
+                                    ) {
+
+                                        "🔴 Popup பாதுகாப்பு இயக்கப்படவில்லை"
+
+                                    } else {
+
+                                        "🔴 Popup protection is not enabled"
+                                    }
+                                }
+                        )
+
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(12.dp)
+                        )
 
 
                         if (
-                            selectedLanguage ==
-                            "Tamil"
+                            !overlayEnabled
                         ) {
 
-                            val languageResult =
-                                textToSpeech.setLanguage(
-                                    Locale(
-                                        "ta",
-                                        "IN"
-                                    )
-                                )
+                            Button(
+                                onClick =
+                                    onEnablePopup,
 
-
-                            if (
-                                languageResult ==
-                                TextToSpeech.LANG_MISSING_DATA ||
-                                languageResult ==
-                                TextToSpeech.LANG_NOT_SUPPORTED
+                                modifier =
+                                    Modifier.fillMaxWidth()
                             ) {
 
-                                textToSpeech.setLanguage(
-                                    Locale.ENGLISH
+                                Text(
+                                    text =
+                                        if (
+                                            language ==
+                                            "Tamil"
+                                        ) {
+
+                                            "Popup பாதுகாப்பை இயக்கவும்"
+
+                                        } else {
+
+                                            "Enable Popup Protection"
+                                        }
                                 )
                             }
+                        }
+                    }
+                }
 
-                        } else {
 
-                            textToSpeech.setLanguage(
-                                Locale.ENGLISH
+                Spacer(
+                    modifier =
+                        Modifier.height(20.dp)
+                )
+
+
+                // -----------------------------------------
+                // DETECTED SMS
+                // -----------------------------------------
+
+                if (
+                    detectedMessage != null &&
+                    riskLevel != null
+                ) {
+
+                    Card(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        colors =
+                            CardDefaults.cardColors()
+                    ) {
+
+                        Column(
+                            modifier =
+                                Modifier.padding(18.dp)
+                        ) {
+
+                            Text(
+                                text =
+                                    if (
+                                        riskLevel ==
+                                        RiskLevel.RED
+                                    ) {
+
+                                        "🔴 " +
+                                                if (
+                                                    language ==
+                                                    "Tamil"
+                                                ) {
+
+                                                    "மோசடி எச்சரிக்கை"
+
+                                                } else {
+
+                                                    "SCAM WARNING"
+                                                }
+
+                                    } else {
+
+                                        "🟡 " +
+                                                if (
+                                                    language ==
+                                                    "Tamil"
+                                                ) {
+
+                                                    "சந்தேகமான செய்தி"
+
+                                                } else {
+
+                                                    "SUSPICIOUS MESSAGE"
+                                                }
+                                    },
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .titleLarge,
+
+                                fontWeight =
+                                    FontWeight.Bold
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(12.dp)
+                            )
+
+
+                            // ---------------------------------
+                            // RISK SCORE
+                            // ---------------------------------
+
+                            Text(
+                                text =
+                                    if (
+                                        language ==
+                                        "Tamil"
+                                    ) {
+
+                                        "ஆபத்து மதிப்பெண்: $riskScore / 100"
+
+                                    } else {
+
+                                        "Risk Score: $riskScore / 100"
+                                    },
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .headlineSmall,
+
+                                fontWeight =
+                                    FontWeight.Bold
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(16.dp)
+                            )
+
+
+                            Divider()
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(16.dp)
+                            )
+
+
+                            // ---------------------------------
+                            // SMS CONTENT
+                            // ---------------------------------
+
+                            Text(
+                                text =
+                                    if (
+                                        language ==
+                                        "Tamil"
+                                    ) {
+
+                                        "செய்தி:"
+
+                                    } else {
+
+                                        "Message:"
+                                    },
+
+                                fontWeight =
+                                    FontWeight.Bold
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(6.dp)
+                            )
+
+
+                            Text(
+                                text =
+                                    detectedMessage
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(18.dp)
+                            )
+
+
+                            // ---------------------------------
+                            // EXPLANATION
+                            // ---------------------------------
+
+                            Text(
+                                text =
+                                    LanguageHelper.explanation(
+                                        riskLevel,
+                                        language
+                                    ),
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodyLarge
+                            )
+
+
+                            // ---------------------------------
+                            // REASONS
+                            // -----------------------------------------
+
+                            if (
+                                reasons.isNotEmpty()
+                            ) {
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(16.dp)
+                                )
+
+
+                                Text(
+                                    text =
+                                        if (
+                                            language ==
+                                            "Tamil"
+                                        ) {
+
+                                            "காரணங்கள்:"
+
+                                        } else {
+
+                                            "Why this was detected:"
+                                        },
+
+                                    fontWeight =
+                                        FontWeight.Bold
+                                )
+
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(8.dp)
+                                )
+
+
+                                reasons
+                                    .take(5)
+                                    .forEach { reason ->
+
+                                        Text(
+                                            text =
+                                                "• " +
+                                                        LanguageHelper
+                                                            .reason(
+                                                                reason,
+                                                                language
+                                                            ),
+
+                                            modifier =
+                                                Modifier.padding(
+                                                    bottom = 6.dp
+                                                )
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                }
+
+
+                Spacer(
+                    modifier =
+                        Modifier.height(20.dp)
+                )
+
+
+                // -----------------------------------------
+                // POPUP PERMISSION
+                // -----------------------------------------
+
+                if (
+                    !overlayEnabled
+                ) {
+
+                    OutlinedButton(
+                        onClick =
+                            onEnablePopup,
+
+                        modifier =
+                            Modifier.fillMaxWidth()
+                    ) {
+
+                        Text(
+                            text =
+                                if (
+                                    language ==
+                                    "Tamil"
+                                ) {
+
+                                    "Popup அனுமதியை இயக்கவும்"
+
+                                } else {
+
+                                    "Enable Popup Permission"
+                                }
+                        )
+                    }
+
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(20.dp)
+                    )
+                }
+
+
+                // =================================================
+                // LANGUAGE SETTINGS — SAME PAGE
+                // =================================================
+
+                Card(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    elevation =
+                        CardDefaults.cardElevation(
+                            defaultElevation = 3.dp
+                        )
+                ) {
+
+                    Column(
+                        modifier =
+                            Modifier.padding(18.dp)
+                    ) {
+
+                        Text(
+                            text =
+                                if (
+                                    language ==
+                                    "Tamil"
+                                ) {
+
+                                    "மொழி"
+
+                                } else {
+
+                                    "Language"
+                                },
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .titleMedium,
+
+                            fontWeight =
+                                FontWeight.Bold
+                        )
+
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(6.dp)
+                        )
+
+
+                        Text(
+                            text =
+                                if (
+                                    language ==
+                                    "Tamil"
+                                ) {
+
+                                    "பயன்பாட்டின் மொழியைத் தேர்ந்தெடுக்கவும்"
+
+                                } else {
+
+                                    "Choose your preferred language"
+                                },
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodyMedium
+                        )
+
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(12.dp)
+                        )
+
+
+                        // -----------------------------------------
+                        // ENGLISH OPTION
+                        // -----------------------------------------
+
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        vertical = 4.dp
+                                    ),
+
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+
+                            RadioButton(
+                                selected =
+                                    language ==
+                                            "English",
+
+                                onClick = {
+
+                                    onLanguageSelected(
+                                        "English"
+                                    )
+                                }
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.width(8.dp)
+                            )
+
+
+                            Text(
+                                text = "English",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodyLarge
                             )
                         }
 
 
-                        textToSpeech.speak(
+                        // -----------------------------------------
+                        // TAMIL OPTION
+                        // -----------------------------------------
 
-                            warning,
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        vertical = 4.dp
+                                    ),
 
-                            TextToSpeech.QUEUE_FLUSH,
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
 
-                            null,
+                            RadioButton(
+                                selected =
+                                    language ==
+                                            "Tamil",
 
-                            "manual_warning"
-                        )
+                                onClick = {
+
+                                    onLanguageSelected(
+                                        "Tamil"
+                                    )
+                                }
+                            )
+
+
+                            Spacer(
+                                modifier =
+                                    Modifier.width(8.dp)
+                            )
+
+
+                            Text(
+                                text = "தமிழ்",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodyLarge
+                            )
+                        }
                     }
                 }
-            },
 
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(60.dp),
 
-            shape =
-                RoundedCornerShape(16.dp)
-        ) {
-
-            Text(
-
-                text =
-                    if (
-                        selectedLanguage ==
-                        "Tamil"
-                    ) {
-
-                        "செய்தியை பகுப்பாய்வு செய்யவும்"
-
-                    } else {
-
-                        "ANALYZE MESSAGE"
-                    },
-
-                fontSize = 18.sp,
-
-                fontWeight =
-                    FontWeight.Bold
-            )
-        }
-
-
-        Spacer(
-            modifier =
-                Modifier.height(25.dp)
-        )
-
-
-        // --------------------------------------------------
-        // RESULT CARD
-        // --------------------------------------------------
-
-        scanResult?.let { result ->
-
-            ResultCard(
-
-                result = result,
-
-                language =
-                    selectedLanguage,
-
-                message =
-                    message
-            )
-        }
-    }
-}
-
-
-// ==========================================================
-// RESULT CARD
-// ==========================================================
-
-@Composable
-fun ResultCard(
-    result: ScanResult,
-    language: String,
-    message: String
-) {
-
-    val safeScore =
-        result.score.coerceIn(
-            0,
-            100
-        )
-
-
-    val title =
-        LanguageHelper.riskTitle(
-            result.riskLevel,
-            language
-        )
-
-
-    val explanation =
-        LanguageHelper.explanation(
-            result.riskLevel,
-            language
-        )
-
-
-    Card(
-
-        modifier =
-            Modifier.fillMaxWidth(),
-
-        shape =
-            RoundedCornerShape(20.dp),
-
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation = 6.dp
-            )
-    ) {
-
-        Column(
-
-            modifier =
-                Modifier.padding(20.dp),
-
-            verticalArrangement =
-                Arrangement.spacedBy(
-                    12.dp
-                )
-        ) {
-
-
-            // ---------------------------------------------
-            // RISK TITLE
-            // ---------------------------------------------
-
-            Text(
-
-                text = title,
-
-                fontSize = 28.sp,
-
-                fontWeight =
-                    FontWeight.Bold
-            )
-
-
-            // ---------------------------------------------
-            // RISK SCORE
-            // ---------------------------------------------
-
-            Text(
-
-                text =
-                    if (
-                        language ==
-                        "Tamil"
-                    ) {
-
-                        "ஆபத்து மதிப்பெண்: $safeScore / 100"
-
-                    } else {
-
-                        "Risk Score: $safeScore / 100"
-                    },
-
-                fontSize = 22.sp,
-
-                fontWeight =
-                    FontWeight.Bold
-            )
-
-
-            // ---------------------------------------------
-            // EXPLANATION
-            // ---------------------------------------------
-
-            Text(
-
-                text =
-                    explanation,
-
-                fontSize = 17.sp
-            )
-
-
-            Spacer(
-                modifier =
-                    Modifier.height(8.dp)
-            )
-
-
-            // ---------------------------------------------
-            // DETECTED MESSAGE
-            // ---------------------------------------------
-
-            Text(
-
-                text =
-                    if (
-                        language ==
-                        "Tamil"
-                    ) {
-
-                        "கண்டறியப்பட்ட செய்தி"
-
-                    } else {
-
-                        "Detected Message"
-                    },
-
-                fontSize = 20.sp,
-
-                fontWeight =
-                    FontWeight.Bold
-            )
-
-
-            Card(
-
-                modifier =
-                    Modifier.fillMaxWidth(),
-
-                shape =
-                    RoundedCornerShape(
-                        12.dp
-                    )
-            ) {
-
-                Text(
-
-                    text =
-                        message,
-
+                Spacer(
                     modifier =
-                        Modifier.padding(
-                            14.dp
-                        ),
-
-                    fontSize = 16.sp
+                        Modifier.height(20.dp)
                 )
-            }
 
 
-            Spacer(
-                modifier =
-                    Modifier.height(8.dp)
-            )
-
-
-            // ---------------------------------------------
-            // REASONS
-            // ---------------------------------------------
-
-            Text(
-
-                text =
-                    if (
-                        language ==
-                        "Tamil"
-                    ) {
-
-                        "ஏன் கண்டறியப்பட்டது?"
-
-                    } else {
-
-                        "Why was this detected?"
-                    },
-
-                fontSize = 20.sp,
-
-                fontWeight =
-                    FontWeight.Bold
-            )
-
-
-            result.reasons.forEach { reason ->
+                // -----------------------------------------
+                // APP DESCRIPTION
+                // -----------------------------------------
 
                 Text(
-
                     text =
-                        "• " +
-                                LanguageHelper.reason(
-                                    reason,
-                                    language
-                                ),
+                        if (
+                            language ==
+                            "Tamil"
+                        ) {
 
-                    fontSize = 17.sp
+                            "NammaSafe பின்னணியில் SMS-களை கண்காணித்து, சந்தேகமான மற்றும் மோசடி செய்திகளுக்கு எச்சரிக்கை வழங்கும்."
+
+                        } else {
+
+                            "NammaSafe continuously monitors incoming SMS messages in the background and warns you about suspicious and scam messages."
+                        },
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodyMedium
                 )
             }
         }

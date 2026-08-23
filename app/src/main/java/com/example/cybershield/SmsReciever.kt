@@ -3,22 +3,22 @@ package com.example.cybershield
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import android.provider.Telephony
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import java.util.Locale
 
 class SmsReceiver : BroadcastReceiver() {
+
+    companion object {
+        private const val TAG = "NammaSafeSMS"
+    }
 
     override fun onReceive(
         context: Context,
         intent: Intent
     ) {
-
-        // -----------------------------------------
-        // CHECK SMS INTENT
-        // -----------------------------------------
 
         if (
             intent.action !=
@@ -27,23 +27,22 @@ class SmsReceiver : BroadcastReceiver() {
             return
         }
 
+        Log.d(TAG, "SMS RECEIVED")
 
         // -----------------------------------------
-        // GET SMS
+        // Get SMS
         // -----------------------------------------
 
         val messages =
             Telephony.Sms.Intents
                 .getMessagesFromIntent(intent)
 
-
         if (messages.isEmpty()) {
             return
         }
 
-
         // -----------------------------------------
-        // COMBINE MULTIPART SMS
+        // Combine multipart SMS
         // -----------------------------------------
 
         val fullMessage =
@@ -53,28 +52,39 @@ class SmsReceiver : BroadcastReceiver() {
                 it.messageBody ?: ""
             }
 
-
         if (fullMessage.isBlank()) {
             return
         }
 
+        Log.d(
+            TAG,
+            "Message: $fullMessage"
+        )
 
         // -----------------------------------------
-        // ANALYZE MESSAGE
+        // Analyze SMS
         // -----------------------------------------
 
         val detector =
             ScamDetector()
-
 
         val result =
             detector.analyzeMessage(
                 fullMessage
             )
 
+        Log.d(
+            TAG,
+            "Risk: ${result.riskLevel}"
+        )
+
+        Log.d(
+            TAG,
+            "Score: ${result.score}"
+        )
 
         // -----------------------------------------
-        // SAFE MESSAGE
+        // SAFE
         // -----------------------------------------
 
         if (
@@ -82,46 +92,54 @@ class SmsReceiver : BroadcastReceiver() {
             RiskLevel.GREEN
         ) {
 
-            // Safe SMS:
-            // No notification
-            // No voice
-            // No popup
+            Log.d(
+                TAG,
+                "Message is safe"
+            )
 
             return
         }
 
-
         // -----------------------------------------
-        // MAKE SURE SCORE IS 0-100
-        // -----------------------------------------
-
-        val safeScore =
-            result.score.coerceIn(
-                0,
-                100
-            )
-
-
-        // -----------------------------------------
-        // EXISTING NOTIFICATION
+        // SUSPICIOUS / SCAM
         // -----------------------------------------
 
-        NotificationHelper.showScamNotification(
-            context = context,
-            message = fullMessage,
-            result = result
+        Log.d(
+            TAG,
+            "THREAT DETECTED"
         )
 
-
         // -----------------------------------------
-        // FLOATING NAMMASAFE POPUP
+        // 1. NOTIFICATION
         // -----------------------------------------
 
-        if (
-            Settings.canDrawOverlays(
-                context
+        try {
+
+            NotificationHelper.showScamNotification(
+                context = context,
+                message = fullMessage,
+                result = result
             )
-        ) {
+
+            Log.d(
+                TAG,
+                "Notification shown"
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "Notification error",
+                e
+            )
+        }
+
+        // -----------------------------------------
+        // 2. FLOATING POPUP
+        // -----------------------------------------
+
+        try {
 
             val overlayIntent =
                 Intent(
@@ -129,50 +147,46 @@ class SmsReceiver : BroadcastReceiver() {
                     ScamOverlayService::class.java
                 )
 
-
             overlayIntent.putExtra(
                 "detected_message",
                 fullMessage
             )
 
-
             overlayIntent.putExtra(
                 "risk_score",
-                safeScore
+                result.score
             )
-
 
             overlayIntent.putExtra(
                 "risk_level",
                 result.riskLevel.name
             )
 
-
             overlayIntent.putExtra(
                 "risk_reasons",
                 result.reasons.toTypedArray()
             )
 
+            context.startService(
+                overlayIntent
+            )
 
-            try {
+            Log.d(
+                TAG,
+                "Popup service started"
+            )
 
-                context.startService(
-                    overlayIntent
-                )
+        } catch (e: Exception) {
 
-            } catch (
-                exception: Exception
-            ) {
-
-                // If the overlay service cannot start,
-                // notification and voice warning
-                // will continue working.
-            }
+            Log.e(
+                TAG,
+                "Popup service error",
+                e
+            )
         }
 
-
         // -----------------------------------------
-        // GET SAVED LANGUAGE
+        // 3. VOICE WARNING
         // -----------------------------------------
 
         val preferences =
@@ -181,17 +195,11 @@ class SmsReceiver : BroadcastReceiver() {
                 Context.MODE_PRIVATE
             )
 
-
         val language =
             preferences.getString(
                 "language",
                 "English"
             ) ?: "English"
-
-
-        // -----------------------------------------
-        // VOICE WARNING
-        // -----------------------------------------
 
         speakWarning(
             context = context,
@@ -201,9 +209,9 @@ class SmsReceiver : BroadcastReceiver() {
     }
 
 
-    // ==================================================
-    // TEXT TO SPEECH
-    // ==================================================
+    // =================================================
+    // VOICE WARNING
+    // =================================================
 
     private fun speakWarning(
         context: Context,
@@ -214,18 +222,12 @@ class SmsReceiver : BroadcastReceiver() {
         val pendingResult =
             goAsync()
 
-
         var tts: TextToSpeech? = null
-
 
         tts =
             TextToSpeech(
                 context
             ) { status ->
-
-                // ---------------------------------
-                // TTS INITIALIZATION
-                // ---------------------------------
 
                 if (
                     status !=
@@ -237,9 +239,8 @@ class SmsReceiver : BroadcastReceiver() {
                     return@TextToSpeech
                 }
 
-
                 // ---------------------------------
-                // SET LANGUAGE
+                // Language
                 // ---------------------------------
 
                 val languageResult =
@@ -262,9 +263,8 @@ class SmsReceiver : BroadcastReceiver() {
                         )
                     }
 
-
                 // ---------------------------------
-                // FALLBACK TO ENGLISH
+                // Fallback
                 // ---------------------------------
 
                 if (
@@ -279,14 +279,12 @@ class SmsReceiver : BroadcastReceiver() {
                     )
                 }
 
-
                 tts?.setSpeechRate(
                     0.9f
                 )
 
-
                 // ---------------------------------
-                // WARNING TEXT
+                // Warning text
                 // ---------------------------------
 
                 val warning =
@@ -294,7 +292,6 @@ class SmsReceiver : BroadcastReceiver() {
                         riskLevel,
                         language
                     )
-
 
                 if (
                     warning.isBlank()
@@ -307,9 +304,8 @@ class SmsReceiver : BroadcastReceiver() {
                     return@TextToSpeech
                 }
 
-
                 // ---------------------------------
-                // TTS CALLBACK
+                // Listener
                 // ---------------------------------
 
                 tts?.setOnUtteranceProgressListener(
@@ -322,25 +318,21 @@ class SmsReceiver : BroadcastReceiver() {
                         ) {
                         }
 
-
                         override fun onDone(
                             utteranceId: String?
                         ) {
 
                             tts?.stop()
-
                             tts?.shutdown()
 
                             pendingResult.finish()
                         }
-
 
                         override fun onError(
                             utteranceId: String?
                         ) {
 
                             tts?.stop()
-
                             tts?.shutdown()
 
                             pendingResult.finish()
@@ -348,16 +340,15 @@ class SmsReceiver : BroadcastReceiver() {
                     }
                 )
 
-
                 // ---------------------------------
-                // SPEAK
+                // Speak
                 // ---------------------------------
 
                 tts?.speak(
                     warning,
                     TextToSpeech.QUEUE_FLUSH,
                     null,
-                    "nammasafe_background_warning"
+                    "nammasafe_warning"
                 )
             }
     }
