@@ -1,0 +1,46 @@
+
+name: Update NammaSafe Threat Intelligence
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  update-urlhaus:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download URLhaus threat intelligence
+        env:
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
+        run: python scripts/update_urlhaus.py
+
+      - name: Validate generated JSON
+        run: python -m json.tool threat-intelligence/url-threats.json > /dev/null
+
+      - name: Commit updated threat intelligence
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add threat-intelligence/url-threats.json
+
+          if git diff --cached --quiet; then
+            echo "No threat intelligence changes detected."
+          else
+            git commit -m "Update URLhaus threat intelligence"
+            git push
+          fi
