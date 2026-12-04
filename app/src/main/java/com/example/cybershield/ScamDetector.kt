@@ -1,328 +1,79 @@
 package com.example.cybershield
 
-class ScamDetector {
+import android.content.Context
+import java.text.Normalizer
 
-    fun analyzeMessage(message: String): ScanResult {
+class ScamDetector(private val context: Context? = null) {
+    private val urlAnalyzer = UrlAnalyzer()
 
-        val text = message.lowercase()
-
+    fun analyzeMessage(message: String, sender: String = ""): ScanResult {
+        val text = normalizeMessage(message)
+        val reasons = mutableListOf<String>()
         var score = 0
 
-        val reasons = mutableListOf<String>()
-
-
-        // -----------------------------------------
-        // URGENCY / PRESSURE
-        // -----------------------------------------
-
-        if (
-            text.contains("urgent") ||
-            text.contains("immediately") ||
-            text.contains("immediate") ||
-            text.contains("act now") ||
-            text.contains("today") ||
-            text.contains("right now")
-        ) {
-
-            score += 10
-
-            reasons.add(
-                "Urgency or pressure detected"
-            )
+        fun add(condition: Boolean, points: Int, reason: String) {
+            if (condition) { score += points; reasons += reason }
         }
 
+        add(listOf("urgent", "immediately", "act now", "right now", "तुरंत", "अभी करें").any(text::contains), 10, "Urgency or pressure detected")
+        add(listOf("account will be blocked", "account blocked", "account suspended", "खाता बंद कर दिया जाएगा", "खाता ब्लॉक हो जाएगा").any(text::contains), 18, "Threat of account blocking or suspension")
+        add(listOf("bank", "bank account", "credit card", "debit card", "net banking", "बैंक खाता").any(text::contains), 8, "Banking-related request detected")
+        add(listOf("kyc", "know your customer", "verify your account", "केवाईसी अपडेट करें").any(text::contains), 12, "KYC or identity verification request")
+        add(listOf("otp", "one time password", "verification code", "ओटीपी").any(text::contains), 12, "OTP or verification code mentioned")
+        add(listOf("share the otp", "share otp", "send the otp", "tell me the otp", "provide the otp", "ओटीपी साझा", "ओटीपी भेजें").any(text::contains), 22, "Request to share OTP detected")
+        add(listOf("send money", "transfer money", "make a payment", "pay now", "payment required", "पैसे ट्रांसफर करें").any(text::contains), 16, "Payment or money transfer request")
+        add(listOf("click the link", "click here", "tap the link", "open the link", "लिंक पर क्लिक करें").any(text::contains), 10, "Request to click or open a link")
+        add(listOf("bank executive", "bank officer", "customer care", "support team", "official representative").any(text::contains), 10, "Possible impersonation of an official")
+        add(listOf("you have won", "congratulations", "lottery", "cash prize", "reward", "इनाम जीत गए हैं").any(text::contains), 16, "Prize or reward claim detected")
+        add(listOf("instant loan", "loan approved", "loan offer", "pre-approved loan").any(text::contains), 12, "Suspicious loan-related offer")
+        add(listOf("install this apk", "download this application", "anydesk", "teamviewer", "screen sharing app").any(text::contains), 18, "Remote access or app installation request detected")
+        add(listOf("upi pin", "enter your upi pin", "scan qr to receive", "collect request").any(text::contains), 18, "Potential UPI credential or payment manipulation")
+        add(listOf("digital arrest", "police case registered", "do not tell anyone", "keep this confidential").any(text::contains), 18, "Intimidation or secrecy pressure detected")
 
-        // -----------------------------------------
-        // ACCOUNT THREAT
-        // -----------------------------------------
-
-        if (
-            text.contains("account will be blocked") ||
-            text.contains("account blocked") ||
-            text.contains("account suspended") ||
-            text.contains("account will be closed") ||
-            text.contains("account closure") ||
-            text.contains("blocked today")
-        ) {
-
-            score += 20
-
-            reasons.add(
-                "Threat of account blocking or suspension"
-            )
+        val knowledgeMatches = ScamKnowledgeBase.findMatches(text)
+        if (knowledgeMatches.isNotEmpty()) {
+            score += minOf(knowledgeMatches.size * 5, 20)
+            reasons += knowledgeMatches.take(4).map { it.reason }
         }
 
-
-        // -----------------------------------------
-        // BANKING
-        // -----------------------------------------
-
-        if (
-            text.contains("bank") ||
-            text.contains("bank account") ||
-            text.contains("credit card") ||
-            text.contains("debit card") ||
-            text.contains("net banking")
-        ) {
-
-            score += 10
-
-            reasons.add(
-                "Banking-related request detected"
-            )
+        val urlResult = urlAnalyzer.analyzeMessageUrls(message)
+        if (urlResult.urls.isNotEmpty()) {
+            score += 8
+            reasons += "Link detected in the message"
+            score += urlResult.score
+            reasons += urlResult.reasons
         }
 
-
-        // -----------------------------------------
-        // KYC
-        // -----------------------------------------
-
-        if (
-            text.contains("kyc") ||
-            text.contains("know your customer") ||
-            text.contains("verify your account")
-        ) {
-
-            score += 15
-
-            reasons.add(
-                "KYC or identity verification request"
-            )
+        val senderResult = context?.let { SenderAnalyzer.analyze(it, sender) }
+        if (senderResult != null) {
+            score += senderResult.score
+            reasons += senderResult.reasons
         }
 
-
-        // -----------------------------------------
-        // OTP
-        // -----------------------------------------
-
-        if (
-            text.contains("otp") ||
-            text.contains("one time password") ||
-            text.contains("verification code")
-        ) {
-
-            score += 20
-
-            reasons.add(
-                "OTP or verification code mentioned"
-            )
+        val uniqueReasons = reasons.distinct()
+        val finalScore = score.coerceIn(0, 100)
+        val level = when {
+            finalScore >= 70 -> RiskLevel.RED
+            finalScore >= 40 -> RiskLevel.YELLOW
+            else -> RiskLevel.GREEN
         }
-
-
-        // -----------------------------------------
-        // REQUEST TO SHARE OTP
-        // -----------------------------------------
-
-        if (
-            text.contains("share the otp") ||
-            text.contains("share otp") ||
-            text.contains("send the otp") ||
-            text.contains("tell me the otp") ||
-            text.contains("provide the otp")
-        ) {
-
-            score += 20
-
-            reasons.add(
-                "Request to share OTP detected"
-            )
-        }
-
-
-        // -----------------------------------------
-        // PAYMENT REQUEST
-        // -----------------------------------------
-
-        if (
-            text.contains("send money") ||
-            text.contains("transfer money") ||
-            text.contains("make a payment") ||
-            text.contains("pay now") ||
-            text.contains("payment required")
-        ) {
-
-            score += 20
-
-            reasons.add(
-                "Payment or money transfer request"
-            )
-        }
-
-
-        // -----------------------------------------
-        // SUSPICIOUS LINK
-        // -----------------------------------------
-
-        if (
-            text.contains("http://") ||
-            text.contains("https://") ||
-            text.contains("www.")
-        ) {
-
-            score += 15
-
-            reasons.add(
-                "Link detected in the message"
-            )
-        }
-
-
-        // -----------------------------------------
-        // CLICK LINK REQUEST
-        // -----------------------------------------
-
-        if (
-            text.contains("click the link") ||
-            text.contains("click here") ||
-            text.contains("tap the link") ||
-            text.contains("open the link")
-        ) {
-
-            score += 15
-
-            reasons.add(
-                "Request to click or open a link"
-            )
-        }
-
-
-        // -----------------------------------------
-        // IMPERSONATION
-        // -----------------------------------------
-
-        if (
-            text.contains("bank executive") ||
-            text.contains("bank officer") ||
-            text.contains("customer care") ||
-            text.contains("support team") ||
-            text.contains("official representative")
-        ) {
-
-            score += 15
-
-            reasons.add(
-                "Possible impersonation of an official"
-            )
-        }
-
-
-        // -----------------------------------------
-        // PRIZE / REWARD
-        // -----------------------------------------
-
-        if (
-            text.contains("you have won") ||
-            text.contains("congratulations") ||
-            text.contains("lottery") ||
-            text.contains("cash prize") ||
-            text.contains("reward")
-        ) {
-
-            score += 20
-
-            reasons.add(
-                "Prize or reward claim detected"
-            )
-        }
-
-
-        // -----------------------------------------
-        // LOAN SCAM
-        // -----------------------------------------
-
-        if (
-            text.contains("instant loan") ||
-            text.contains("loan approved") ||
-            text.contains("loan offer") ||
-            text.contains("pre-approved loan")
-        ) {
-
-            score += 15
-
-            reasons.add(
-                "Suspicious loan-related offer"
-            )
-        }
-
-
-        // -----------------------------------------
-        // GENERIC SUSPICIOUS WORDS
-        // -----------------------------------------
-
-        if (
-            text.contains("verify immediately") ||
-            text.contains("verification required") ||
-            text.contains("update immediately") ||
-            text.contains("confirm immediately")
-        ) {
-
-            score += 10
-
-            reasons.add(
-                "Suspicious verification request"
-            )
-        }
-
-
-        // -----------------------------------------
-        // REMOVE DUPLICATE REASONS
-        // -----------------------------------------
-
-        val uniqueReasons =
-            reasons.distinct()
-
-
-        // -----------------------------------------
-        // LIMIT SCORE TO 100
-        // -----------------------------------------
-
-        score = score.coerceIn(0, 100)
-
-
-        // -----------------------------------------
-        // DETERMINE RISK LEVEL
-        // -----------------------------------------
-
-        val riskLevel = when {
-
-            score >= 70 -> {
-                RiskLevel.RED
-            }
-
-            score >= 40 -> {
-                RiskLevel.YELLOW
-            }
-
-            else -> {
-                RiskLevel.GREEN
-            }
-        }
-
-
-        // -----------------------------------------
-        // Safe message with no reasons
-        // -----------------------------------------
-
-        val finalReasons =
-
-            if (
-                uniqueReasons.isEmpty()
-            ) {
-
-                listOf(
-                    "No major suspicious indicators detected"
-                )
-
-            } else {
-
-                uniqueReasons
-            }
-
-
         return ScanResult(
-            riskLevel = riskLevel,
-            score = score,
-            reasons = finalReasons
+            riskLevel = level,
+            score = finalScore,
+            reasons = uniqueReasons.ifEmpty { listOf("No major suspicious indicators detected") },
+            sender = sender,
+            senderStatus = senderResult?.status ?: "Sender identity not checked"
         )
+    }
+
+    private fun normalizeMessage(message: String): String {
+        val normalized = Normalizer.normalize(message, Normalizer.Form.NFKC)
+        return normalized
+            .replace(Regex("[\\u200B-\\u200D\\uFEFF]"), "")
+            .replace(Regex("(?i)h\\s*t\\s*t\\s*p\\s*s?"), "http")
+            .lowercase()
+            .replace(Regex("[\\t\\r\\n]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 }

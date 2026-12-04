@@ -75,6 +75,9 @@
         </receiver>
 
 
+        <!-- Notification actions: ignore, locally block sender, delete local alert -->
+        <receiver android:name=".AlertActionReceiver" android:exported="false" />
+
         <!-- Device unlock receiver -->
         <receiver
             android:name=".DeviceUnlockReceiver"

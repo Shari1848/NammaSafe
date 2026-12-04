@@ -1,3 +1,4 @@
+
 package com.example.cybershield
 
 import android.content.BroadcastReceiver
@@ -6,331 +7,119 @@ import android.content.Intent
 import android.provider.Settings
 import android.util.Log
 
-
 class DeviceUnlockReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "NammaSafeUnlock"
+        private const val PREFS = "NammaSafePendingAlert"
     }
 
-    override fun onReceive(
-        context: Context,
-        intent: Intent
-    ) {
+    override fun onReceive(context: Context, intent: Intent) {
 
-        Log.d(
-            TAG,
-            "DeviceUnlockReceiver received: ${intent.action}"
+        if (intent.action != Intent.ACTION_USER_PRESENT) return
+
+        Log.i(TAG, "Device unlocked")
+
+        val preferences = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
         )
 
-
-        // ============================================
-        // CHECK ACTION
-        // ============================================
-
-        if (
-            intent.action != Intent.ACTION_USER_PRESENT
-        ) {
-
-            Log.d(
-                TAG,
-                "Ignoring action: ${intent.action}"
-            )
-
+        if (!preferences.getBoolean("has_pending_alert", false)) {
+            Log.i(TAG, "No pending alert")
             return
         }
 
+        val message = preferences.getString(
+            "detected_message", ""
+        ) ?: ""
 
-        Log.d(
-            TAG,
-            "USER_PRESENT detected - device unlocked"
-        )
+        val sender = preferences.getString(
+            "detected_sender", ""
+        ) ?: ""
 
+        val score = preferences.getInt(
+            "risk_score", 0
+        ).coerceIn(0, 100)
 
-        // ============================================
-        // GET PENDING ALERT
-        // ============================================
+        val riskLevel = preferences.getString(
+            "risk_level", RiskLevel.YELLOW.name
+        ) ?: RiskLevel.YELLOW.name
 
-        val preferences =
-            context.getSharedPreferences(
-                "NammaSafePendingAlert",
-                Context.MODE_PRIVATE
-            )
+        val reasonsString = preferences.getString(
+            "risk_reasons", ""
+        ) ?: ""
 
+        val reasons = if (reasonsString.isBlank()) {
+            emptyArray()
+        } else {
+            reasonsString.split("|||").toTypedArray()
+        }
 
-        val hasPendingAlert =
-            preferences.getBoolean(
-                "has_pending_alert",
-                false
-            )
-
-
-        Log.d(
-            TAG,
-            "has_pending_alert = $hasPendingAlert"
-        )
-
-
-        if (!hasPendingAlert) {
-
-            Log.d(
-                TAG,
-                "No pending alert. Nothing to show."
-            )
-
+        if (message.isBlank()) {
+            Log.e(TAG, "Pending alert has no message")
+            preferences.edit().clear().apply()
             return
         }
 
-
-        // ============================================
-        // READ ALERT
-        // ============================================
-
-        val message =
-            preferences.getString(
-                "detected_message",
-                ""
-            ) ?: ""
-
-
-        val score =
-            preferences.getInt(
-                "risk_score",
-                0
-            ).coerceIn(0, 100)
-
-
-        val riskLevel =
-            preferences.getString(
-                "risk_level",
-                RiskLevel.YELLOW.name
-            ) ?: RiskLevel.YELLOW.name
-
-
-        val reasonsString =
-            preferences.getString(
-                "risk_reasons",
-                ""
-            ) ?: ""
-
-
-        val reasons =
-            if (reasonsString.isBlank()) {
-                emptyArray()
-            } else {
-                reasonsString
-                    .split("|||")
-                    .toTypedArray()
-            }
-
-
-        Log.d(
-            TAG,
-            "Pending scam alert found"
-        )
-
-        Log.d(
-            TAG,
-            "Message length = ${message.length}"
-        )
-
-        Log.d(
-            TAG,
-            "Risk score = $score/100"
-        )
-
-        Log.d(
-            TAG,
-            "Risk level = $riskLevel"
-        )
-
-        Log.d(
-            TAG,
-            "Reasons count = ${reasons.size}"
-        )
-
-
-        // ============================================
-        // CHECK OVERLAY PERMISSION
-        // ============================================
-
-        val overlayAllowed =
-            Settings.canDrawOverlays(context)
-
-
-        Log.d(
-            TAG,
-            "Overlay permission = $overlayAllowed"
-        )
-
-
-        if (!overlayAllowed) {
-
-            Log.e(
-                TAG,
-                "OVERLAY PERMISSION NOT GRANTED"
-            )
-
+        if (!Settings.canDrawOverlays(context)) {
+            Log.e(TAG, "Overlay permission not granted")
             return
         }
 
+        val level = try {
+            RiskLevel.valueOf(riskLevel)
+        } catch (e: IllegalArgumentException) {
+            RiskLevel.YELLOW
+        }
 
-        // ============================================
-        // START OVERLAY SERVICE
-        // ============================================
-
-        val overlayIntent =
-            Intent(
+        // Start the ordinary overlay service.
+        // Do not use startForegroundService() because
+        // ScamOverlayService does not implement a foreground
+        // notification lifecycle.
+        try {
+            val overlayIntent = Intent(
                 context,
                 ScamOverlayService::class.java
-            )
+            ).apply {
+                putExtra("detected_message", message)
+                putExtra("detected_sender", sender)
+                putExtra("risk_score", score)
+                putExtra("risk_level", level.name)
+                putExtra("risk_reasons", reasons)
+            }
 
+            context.startService(overlayIntent)
 
-        overlayIntent.putExtra(
-            "detected_message",
-            message
-        )
-
-
-        overlayIntent.putExtra(
-            "risk_score",
-            score
-        )
-
-
-        overlayIntent.putExtra(
-            "risk_level",
-            riskLevel
-        )
-
-
-        overlayIntent.putExtra(
-            "risk_reasons",
-            reasons
-        )
-
-
-        Log.d(
-            TAG,
-            "Attempting to start ScamOverlayService"
-        )
-
-
-        try {
-
-            context.startForegroundService(
-                overlayIntent
-            )
-
-            Log.d(
-                TAG,
-                "ScamOverlayService start requested successfully"
-            )
+            Log.i(TAG, "Overlay service start requested")
 
         } catch (e: Exception) {
-
-            Log.e(
-                TAG,
-                "FAILED TO START ScamOverlayService",
-                e
-            )
-
+            Log.e(TAG, "Could not start overlay service", e)
             return
         }
 
-
-        // ============================================
-        // GET LANGUAGE
-        // ============================================
-
-        val languagePreferences =
-            context.getSharedPreferences(
-                "CyberShieldPreferences",
-                Context.MODE_PRIVATE
-            )
-
-
-        val language =
-            languagePreferences.getString(
-                "language",
-                "English"
-            ) ?: "English"
-
-
-        Log.d(
-            TAG,
-            "Saved language = $language"
-        )
-
-
-        // ============================================
-        // CONVERT RISK LEVEL
-        // ============================================
-
-        val level =
-            try {
-
-                RiskLevel.valueOf(
-                    riskLevel
-                )
-
-            } catch (e: Exception) {
-
-                Log.e(
-                    TAG,
-                    "Invalid risk level: $riskLevel"
-                )
-
-                RiskLevel.YELLOW
-            }
-
-
-        // ============================================
-        // VOICE WARNING
-        // ============================================
-
-        Log.d(
-            TAG,
-            "Starting voice warning"
-        )
-
+        // Play the voice warning.
+        val language = context.getSharedPreferences(
+            "CyberShieldPreferences",
+            Context.MODE_PRIVATE
+        ).getString("language", "English") ?: "English"
 
         try {
-
             VoiceWarningHelper.speakWarning(
                 context = context,
                 language = language,
                 riskLevel = level
             )
 
-            Log.d(
-                TAG,
-                "Voice warning requested"
-            )
+            Log.i(TAG, "Voice warning requested")
 
         } catch (e: Exception) {
-
-            Log.e(
-                TAG,
-                "Voice warning failed",
-                e
-            )
+            Log.e(TAG, "Voice warning failed", e)
         }
 
+        // Clear the pending alert after processing.
+        preferences.edit().clear().apply()
 
-        // ============================================
-        // CLEAR PENDING ALERT
-        // ============================================
-
-        preferences
-            .edit()
-            .clear()
-            .apply()
-
-
-        Log.d(
-            TAG,
-            "Pending alert cleared"
-        )
+        Log.i(TAG, "Pending alert processed")
     }
 }
